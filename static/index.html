@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A股涨停板复盘助手</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #1a1a2e; padding: 16px; }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 14px; }
+  h1 { font-size: 22px; color: #c0392b; }
+  .sub { color: #666; font-size: 13px; }
+  input[type=date] { padding: 6px 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; }
+  button { padding: 7px 16px; border: 0; border-radius: 8px; background: #c0392b; color: #fff; font-size: 14px; cursor: pointer; }
+  .indices { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .idx { background: #fff; border-radius: 10px; padding: 8px 14px; font-size: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  .cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 14px; }
+  .card { background: #fff; border-radius: 12px; padding: 14px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  .card .num { font-size: 26px; font-weight: 700; }
+  .card .lab { font-size: 12px; color: #888; margin-top: 4px; }
+  section { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  h2 { font-size: 16px; margin-bottom: 12px; color: #c0392b; }
+  .ladder-row { display: flex; gap: 8px; align-items: flex-start; padding: 7px 0; border-bottom: 1px dashed #eee; }
+  .ladder-row:last-child { border-bottom: 0; }
+  .lbc { flex: 0 0 64px; font-weight: 700; color: #c0392b; font-size: 14px; padding-top: 3px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { background: #fdf0ef; border: 1px solid #f3c1bc; color: #922b21; border-radius: 999px; padding: 3px 10px; font-size: 13px; }
+  .chip small { color: #b08d8a; margin-left: 4px; }
+  .ind { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; }
+  .ind .nm { flex: 0 0 88px; text-align: right; color: #444; }
+  .ind .bar { height: 12px; background: #e74c3c; border-radius: 6px; min-width: 4px; }
+  .ind .ct { color: #888; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 7px 8px; text-align: right; border-bottom: 1px solid #f0f0f0; white-space: nowrap; }
+  th { color: #888; font-weight: 500; }
+  td.l, th.l { text-align: left; }
+  .up { color: #c0392b; font-weight: 600; }
+  .tbl-wrap { overflow-x: auto; }
+  footer { color: #999; font-size: 12px; text-align: center; padding: 8px 0 20px; line-height: 1.7; }
+  .err { background: #fff3f3; color: #c0392b; border-radius: 10px; padding: 14px; display: none; margin-bottom: 12px; }
+  @media (max-width: 720px) { .cards { grid-template-columns: repeat(3, 1fr); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🔥 A股涨停板复盘助手</h1>
+    <input type="date" id="date">
+    <button id="go">查看</button>
+    <span class="sub" id="fetched"></span>
+  </header>
+
+  <div class="indices" id="indices"></div>
+  <div class="err" id="err"></div>
+
+  <div class="cards">
+    <div class="card"><div class="num" style="color:#c0392b" id="s-zt">–</div><div class="lab">涨停家数</div></div>
+    <div class="card"><div class="num" style="color:#e67e22" id="s-zb">–</div><div class="lab">炸板家数</div></div>
+    <div class="card"><div class="num" style="color:#27ae60" id="s-dt">–</div><div class="lab">跌停家数</div></div>
+    <div class="card"><div class="num" id="s-rate">–</div><div class="lab">炸板率</div></div>
+    <div class="card"><div class="num" style="color:#c0392b" id="s-max">–</div><div class="lab">最高连板</div></div>
+  </div>
+
+  <section><h2>连板梯队</h2><div id="ladder"></div></section>
+  <section><h2>涨停行业分布 Top10</h2><div id="industries"></div></section>
+  <section><h2>涨停明细（按连板 / 封单排序）</h2><div class="tbl-wrap"><table id="zt-table"></table></div></section>
+  <section><h2>炸板明细</h2><div class="tbl-wrap"><table id="zb-table"></table></div></section>
+
+  <footer>
+    数据来源：东方财富涨停池 / 炸板池 / 跌停池公开接口，指数行情来自腾讯行情。<br>
+    本工具仅作盘后复盘与数据整理，<b>不构成任何投资建议</b>。股市有风险，入市需谨慎。
+  </footer>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const yi = v => (v / 1e8).toFixed(2) + '亿';
+const todayStr = () => { const d = new Date(); return d.toISOString().slice(0, 10); };
+$('date').value = todayStr();
+
+async function load() {
+  const date = $('date').value.replaceAll('-', '');
+  $('err').style.display = 'none';
+  let d;
+  try {
+    const r = await fetch('/api/board?date=' + date);
+    d = await r.json();
+    if (d.error) throw new Error(d.error);
+  } catch (e) {
+    $('err').textContent = '加载失败：' + e.message + '（非交易日没有数据，换个交易日试试）';
+    $('err').style.display = 'block';
+    return;
+  }
+  $('fetched').textContent = '数据时间 ' + d.fetched_at;
+  $('indices').innerHTML = d.indices.map(i =>
+    `<div class="idx">${i.name} <b>${i.price}</b> <span style="color:${i.pct >= 0 ? '#c0392b' : '#27ae60'}">${i.pct >= 0 ? '+' : ''}${i.pct}%</span></div>`).join('');
+  $('s-zt').textContent = d.stats.zt_count;
+  $('s-zb').textContent = d.stats.zb_count;
+  $('s-dt').textContent = d.stats.dt_count;
+  $('s-rate').textContent = d.stats.zb_rate + '%';
+  $('s-max').textContent = d.stats.max_lbc ? d.stats.max_lbc + ' 板' : '–';
+  $('ladder').innerHTML = Object.keys(d.ladder).sort((a, b) => b - a).map(k =>
+    `<div class="ladder-row"><div class="lbc">${k} 连板</div><div class="chips">` +
+    d.ladder[k].map(s => `<span class="chip">${s.name}<small>${s.code} · ${s.industry}</small></span>`).join('') +
+    `</div></div>`).join('') || '<div class="sub">暂无数据</div>';
+  const maxInd = Math.max(1, ...d.industries.map(i => i.count));
+  $('industries').innerHTML = d.industries.map(i =>
+    `<div class="ind"><div class="nm">${i.name}</div><div class="bar" style="width:${Math.round(i.count / maxInd * 55)}%"></div><div class="ct">${i.count} 只</div></div>`).join('');
+  $('zt-table').innerHTML = `<tr><th class="l">代码</th><th class="l">名称</th><th>现价</th><th>涨幅</th><th>连板</th><th>首封</th><th>封单资金</th><th>成交额</th><th>换手</th><th>炸板</th><th class="l">行业</th></tr>` +
+    d.zt.map(s => `<tr><td class="l">${s.code}</td><td class="l">${s.name}</td><td>${s.price.toFixed(2)}</td><td class="up">+${s.pct}%</td><td>${s.lbc}</td><td>${s.first_seal}</td><td>${yi(s.fund)}</td><td>${yi(s.amount)}</td><td>${s.turnover}%</td><td>${s.breaks}</td><td class="l">${s.industry}</td></tr>`).join('');
+  $('zb-table').innerHTML = `<tr><th class="l">代码</th><th class="l">名称</th><th>现价</th><th>涨幅</th><th>首封</th><th>炸板次数</th><th>换手</th><th class="l">行业</th></tr>` +
+    d.zb.map(s => `<tr><td class="l">${s.code}</td><td class="l">${s.name}</td><td>${s.price.toFixed(2)}</td><td>${s.pct}%</td><td>${s.first_seal}</td><td>${s.breaks}</td><td>${s.turnover}%</td><td class="l">${s.industry}</td></tr>`).join('');
+}
+$('go').onclick = load;
+load();
+</script>
+</body>
+</html>
