@@ -47,6 +47,13 @@ limit-up-board/
 └── README.md
 ```
 
+## 同系列
+
+- [dragon-tiger-board](https://github.com/xigpz/dragon-tiger-board) — A股龙虎榜复盘
+- [market-temperature](https://github.com/xigpz/market-temperature) — A股市场温度计
+- [sector-radar](https://github.com/xigpz/sector-radar) — A股板块轮动雷达
+- [ashare-screener](https://github.com/xigpz/ashare-screener) — A股简易选股器
+
 ## 路线图
 
 - [ ] 昨日涨停今日表现（晋级率 / 昨日连板溢价）
