@@ -123,12 +123,33 @@ def fetch_indices():
         return []
 
 
+def _prev_trading_candidate(date_str, steps_back):
+    """从 date_str 往前退 steps_back 个自然日，并跳过周末，返回 YYYYMMDD。"""
+    from datetime import date as _date, timedelta
+    d = _date(int(date_str[:4]), int(date_str[4:6]), int(date_str[6:8])) - timedelta(days=steps_back)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d.strftime("%Y%m%d")
+
+
 def board_payload(date_str):
+    req_date = date_str
     now = time.time()
     hit = _cache.get(date_str)
     if hit and now - hit[0] < 60:
         return hit[1]
-    zt = [norm_zt(x) for x in fetch_pool("getTopicZTPool", date_str)]
+    # 东财池子对非交易日会直接返回上一交易日数据却不改日期标签，会把周六标成有数据；
+    # 这里主动回退到最近有涨停数据的交易日，并如实标注 requested_date / fallback。
+    used = date_str
+    zt_raw = []
+    for back in range(0, 11):
+        cand = _prev_trading_candidate(date_str, back)
+        zt_raw = fetch_pool("getTopicZTPool", cand)
+        used = cand
+        if zt_raw:
+            break
+    date_str = used
+    zt = [norm_zt(x) for x in zt_raw]
     try:
         zb = [norm_zb(x) for x in fetch_pool("getTopicZBPool", date_str)]
     except Exception:
@@ -147,6 +168,8 @@ def board_payload(date_str):
     ind_top = sorted(industries.items(), key=lambda kv: -kv[1])[:10]
     payload = {
         "date": date_str,
+        "requested_date": req_date,
+        "fallback": date_str != req_date,
         "indices": fetch_indices(),
         "stats": {
             "zt_count": len(zt), "zb_count": len(zb), "dt_count": dt_count,
@@ -159,7 +182,7 @@ def board_payload(date_str):
         "zb": zb,
         "fetched_at": datetime.now().strftime("%H:%M:%S"),
     }
-    _cache[date_str] = (now, payload)
+    _cache[req_date] = (now, payload)
     return payload
 
 
@@ -199,6 +222,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--host", default="127.0.0.1")
     args = ap.parse_args()
-    print(f"涨停板复盘助手已启动: http://127.0.0.1:{args.port}")
-    ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
+    print(f"涨停板复盘助手已启动: http://{args.host}:{args.port}")
+    ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()

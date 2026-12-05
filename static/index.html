@@ -53,6 +53,7 @@
 
   <div class="indices" id="indices"></div>
   <div class="err" id="err"></div>
+  <div class="err" id="note" style="background:#fff8e6;color:#8a6d00"></div>
 
   <div class="cards">
     <div class="card"><div class="num" style="color:#c0392b" id="s-zt">–</div><div class="lab">涨停家数</div></div>
@@ -91,7 +92,13 @@ async function load() {
     $('err').style.display = 'block';
     return;
   }
-  $('fetched').textContent = '数据时间 ' + d.fetched_at;
+  $('fetched').textContent = '数据日期 ' + d.date + ' · 拉取时间 ' + d.fetched_at;
+  if (d.fallback) {
+    $('note').textContent = `你选的 ${d.requested_date} 不是交易日或暂无涨停数据，已自动显示最近一个交易日 ${d.date}。`;
+    $('note').style.display = 'block';
+  } else {
+    $('note').style.display = 'none';
+  }
   $('indices').innerHTML = d.indices.map(i =>
     `<div class="idx">${i.name} <b>${i.price}</b> <span style="color:${i.pct >= 0 ? '#c0392b' : '#27ae60'}">${i.pct >= 0 ? '+' : ''}${i.pct}%</span></div>`).join('');
   $('s-zt').textContent = d.stats.zt_count;
